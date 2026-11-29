@@ -11,7 +11,7 @@ const DEG = Math.PI / 180, ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t 
 export function createPro3D(container, hooks = {}, opts = {}) {
   const viewOnly = !!opts.viewOnly;
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));   // выше 1.5 почти не видно разницы, а видеопамяти нужно вдвое больше
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
@@ -23,7 +23,26 @@ export function createPro3D(container, hooks = {}, opts = {}) {
   const setHud = t => { if (t) { hud.textContent = t; hud.style.display = 'block'; } else hud.style.display = 'none'; };
 
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#ece6dc');
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+  const makeEnv = () => { scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture; };
+  makeEnv();
+  /* браузер может отобрать у страницы видеокарту (вкладка долго открыта, мало памяти) — тогда вместо 3D белое поле.
+     Ловим потерю контекста, ждём восстановления и пересобираем сцену; если не вернулся — кнопка перезапуска. */
+  let ctxLostTimer = 0, ctxNote = null;
+  renderer.domElement.addEventListener('webglcontextlost', e => {
+    e.preventDefault();
+    clearTimeout(ctxLostTimer);
+    ctxLostTimer = setTimeout(() => {
+      if (ctxNote) return;
+      ctxNote = document.createElement('button'); ctxNote.type = 'button'; ctxNote.textContent = '↻ 3D отключилось — нажмите, чтобы перезапустить';
+      ctxNote.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;padding:12px 18px;border-radius:12px;border:0;background:#b07d12;color:#fff;font:700 15px system-ui,sans-serif;cursor:pointer';
+      ctxNote.onclick = () => location.reload(); container.appendChild(ctxNote);
+    }, 3000);
+  }, false);
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    clearTimeout(ctxLostTimer); if (ctxNote) { ctxNote.remove(); ctxNote = null; }
+    try { makeEnv(); if (state) build(state); } catch (e) {}
+    invalidate();
+  }, false);
   const camera = new THREE.PerspectiveCamera(36, 1, 2, 6000);
   const controls = new OrbitControls(camera, renderer.domElement);
   if (/[?&]dbg3d\b/.test(location.search)) window.__k3 = { camera, controls, renderer, get scene() { return scene; } };   // отладка 3D (только с ?dbg3d)
@@ -519,7 +538,7 @@ export function createPro3D(container, hooks = {}, opts = {}) {
   function capMirrors() {
     mirrorCaps.forEach(m => {
       m.updateMatrixWorld(true);
-      const rt = new THREE.WebGLCubeRenderTarget(1024), cc = new THREE.CubeCamera(1, 5000, rt), pos = new THREE.Vector3(), n = new THREE.Vector3(0, 0, 1).transformDirection(m.matrixWorld);
+      const rt = new THREE.WebGLCubeRenderTarget(512), cc = new THREE.CubeCamera(1, 5000, rt), pos = new THREE.Vector3(), n = new THREE.Vector3(0, 0, 1).transformDirection(m.matrixWorld);
       m.geometry.computeBoundingBox(); m.geometry.boundingBox.getCenter(pos); m.localToWorld(pos); cc.position.copy(pos).addScaledVector(n, 3);
       m.visible = false; scene.add(cc); cc.update(renderer, scene); scene.remove(cc); m.visible = true;
       m.material.envMap = rt.texture; m.material.needsUpdate = true; m.userData.rt = rt;
