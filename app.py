@@ -320,7 +320,7 @@ async def shkaf_pro(request: Request):
 
 @app.get("/shkaf/view", response_class=HTMLResponse)
 async def shkaf_view():
-    return FileResponse(os.path.join(os.path.dirname(__file__), "templates", "shkaf_pro.html"), headers={"X-Robots-Tag": "noindex, nofollow"})
+    return FileResponse(os.path.join(os.path.dirname(__file__), "templates", "shkaf_pro.html"), headers={"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-cache"})   # всегда свежая страница: иначе новые проекты (?t=…) не видны из кэша
 
 
 # Ссылка для клиента: 3D кухни только для просмотра (камера и дверцы), без редактирования. Не индексируется.
