@@ -18,7 +18,11 @@ function load() {
   const m = location.hash.match(/^#p=([A-Za-z0-9_-]+)/);
   if (m) { const s = decodeState(m[1]); if (s) return s; }
   const tn = new URLSearchParams(location.search).get('t');   // короткая ссылка на готовый проект
-  if (tn && !TPL[tn]) setTimeout(() => toast('Проект «' + tn + '» не найден — показан шкаф по умолчанию'), 900);
+  // проекта нет в загруженном списке (старая версия из кэша) — берём свежий список шаблонов в обход кэша
+  if (tn && !TPL[tn]) setTimeout(async () => {
+    try { const F = (await import('/static/js/shkaf-tpl.js?fresh=' + Date.now())).TPL, s = F && F[tn] && decodeState(F[tn]); if (s) { S = s; sel = { k: 'global' }; try { history.replaceState(null, '', location.pathname); } catch (e) {} refresh(); return; } } catch (e) {}
+    toast('Проект «' + tn + '» не найден — показан шкаф по умолчанию');
+  }, 50);
   if (tn && TPL[tn]) { const s = decodeState(TPL[tn]); if (s) { const hc = { w: 'w', bel: 'w', g: 'g', ser: 'g', c: 'c', kor: 'c' }[new URLSearchParams(location.search).get('hdf')]; if (hc) s.hdf = hc; try { history.replaceState(null, '', location.pathname); } catch (e) {} return s; } }
   if (!VIEW) { try { const j = localStorage.getItem('kc_pro'); if (j) { const s = sanitize(JSON.parse(j)); if (s) return s; } } catch (e) {} }
   return defState();
