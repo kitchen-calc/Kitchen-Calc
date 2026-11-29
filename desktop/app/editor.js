@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { HW_TYPES, HW_CATEGORIES, FIELDS as HW_FIELDS, newHardware, checkTarget, conflict, movingIds, motionKey, steps as hwSteps, poseMatrix, visuals as hwVisuals, drillOps as hwDrillOps, describeHw, hardwareCount, hasAction, actionLabels, placeBetween, plateOps, hingeSpots, slideMount, baseNeeded, baseHint, findBase, snapDelta } from './hardware.js';
+import { HW_TYPES, HW_CATEGORIES, FIELDS as HW_FIELDS, newHardware, checkTarget, conflict, movingIds, motionKey, steps as hwSteps, poseMatrix, visuals as hwVisuals, drillOps as hwDrillOps, describeHw, hardwareCount, hasAction, actionLabels, placeBetween, plateOps, hingeSpots, slideMount, slideModelInfo, SLIDE_MODELS, baseNeeded, baseHint, findBase, snapDelta } from './hardware.js';
 import { moduleSVG, overviewSVG, isoModuleSVG } from './drawings.js';
 import { MILLS, MILL_CATS, millDefaults } from './mill.js';
 import { createRuler } from './ruler.js';
@@ -2080,7 +2080,7 @@ function hwCatalog(cat) {
   const cards = Object.values(HW_TYPES).filter(t => t.cat === cat).map(t => {
     const ok = list.filter(i => !checkTarget(t.id, i));
     const why = one ? checkTarget(t.id, one) : ok.length ? '' : 'В этом модуле нет подходящей детали: ' + checkTarget(t.id, list[0]);
-    return `<div class="hwcard${why ? ' off' : ''}"><div><b>${esc(t.name)}</b>${t.motion ? `<span class="tag">${t.motion === 'light' ? 'свет' : 'есть действие'}</span>` : ''}<div class="note">${esc(t.desc)}</div>${why ? `<div class="warn">${esc(why)}</div>` : ''}</div>
+    return `<div class="hwcard${why ? ' off' : ''}"><div><b>${esc(t.name)}</b>${t.motion ? `<span class="tag">${t.motion === 'light' ? 'свет' : 'есть действие'}</span>` : ''}<div class="note">${esc(t.desc)}</div>${t.fields.includes('smodel') ? `<div class="note">Модели: ${esc([...new Set(SLIDE_MODELS.filter(m => m.type === t.id).map(m => m.brand))].join(', '))}</div>` : ''}${why ? `<div class="warn">${esc(why)}</div>` : ''}</div>
       <button class="accent" data-hwadd="${t.id}"${why ? ' disabled' : ''}>${one ? 'Поставить' : 'Выбрать деталь…'}</button></div>`;
   }).join('');
   const title = one ? label(one) : k.type === 'group' ? k.g.name : `${list.length} дет.`;
@@ -2113,12 +2113,23 @@ function hwForm(it, hw, isNew) {
   const t = HW_TYPES[hw.type];
   const fieldsHtml = t.fields.map(k => {
     const fd = HW_FIELDS[k];
-    return fd.num ? fld(fd.label, k, hw[k] ?? fd.def) : fd.text ? fld(fd.label, k, hw[k] ?? fd.def, { text: true }) : fld(fd.label, k, hw[k] ?? fd.def, { options: fd.options });
+    const v = hw[k] ?? (fd.defFor ? fd.defFor(hw.type) : fd.def);
+    return fd.num ? fld(fd.label, k, v) : fd.text ? fld(fd.label, k, v, { text: true }) : fld(fd.label, k, v, { options: fd.optionsFor ? fd.optionsFor(hw.type) : fd.options });
   }).join('');
-  openDialog(`${t.name}: ${label(it)}`, `<div class="note">${esc(t.desc)}</div><div class="grid3">${fieldsHtml || '<div class="note">Настроек нет.</div>'}</div><div class="warn" id="hwWarn"></div>`,
+  const hasModel = t.fields.includes('smodel');
+  openDialog(`${t.name}: ${label(it)}`, `<div class="note">${esc(t.desc)}</div><div class="grid3">${fieldsHtml || '<div class="note">Настроек нет.</div>'}</div>${hasModel ? '<div class="note" id="hwModelNote"></div>' : ''}<div class="warn" id="hwWarn"></div>`,
     `<button data-close>Отмена</button><button class="accent" id="hwOk">${isNew ? 'Поставить' : 'Сохранить'}</button>`);
   const body = document.getElementById('dlgBody');
   body.onkeydown = e => e.stopPropagation();
+  if (hasModel) {   // модель направляющих: справка (нагрузка, длины, присадка) и доводчик по модели
+    const sm = body.querySelector('[data-k="smodel"]'), note = document.getElementById('hwModelNote');
+    const show = sync => {
+      note.textContent = slideModelInfo(hw.type, sm.value);
+      const m = SLIDE_MODELS.find(q => q.id === sm.value), dmp = body.querySelector('[data-k="damper"]');
+      if (sync && m && dmp) dmp.value = m.damp === 'soft' ? '1' : '0';
+    };
+    sm.onchange = () => show(true); show(false);
+  }
   document.getElementById('hwOk').onclick = () => {
     const nh = { ...hw };
     body.querySelectorAll('[data-k]').forEach(el => { const fd = HW_FIELDS[el.dataset.k]; nh[el.dataset.k] = fd.num ? (parseFloat(String(el.value).replace(',', '.')) || 0) : el.value; });

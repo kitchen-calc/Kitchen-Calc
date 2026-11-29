@@ -36,6 +36,7 @@ const F = {
   len: { label: 'Длина, мм (0 — по ящику)', num: true, def: 0 },
   level: { label: 'Центр шины от низа детали, мм (0 — по середине)', num: true, def: 0 },
   setback: { label: 'Отступ от переднего края, мм', num: true, def: 2 },
+  smodel: { label: 'Модель (производитель)', optionsFor: type => slideModels(type).map(m => [m.id, m.name]), defFor: type => (slideModels(type)[0] || {}).id || '' },
   slideDir: { label: 'Куда едет', options: [['L', 'влево'], ['R', 'вправо']], def: 'L' },
   travel: { label: 'Ход, мм (0 — на ширину)', num: true, def: 0 },
   centers: { label: 'Межцентровое, мм', options: [96, 128, 160, 192, 224, 256, 320, 448].map(v => [String(v), v + ' мм']), def: '128' },
@@ -80,13 +81,89 @@ def('aventosHS', { cat: 'lifts', name: 'Подъёмник Aventos HS (ввер�
 def('aventosHF', { cat: 'lifts', name: 'Подъёмник Aventos HF (складной)', desc: 'Для двухсекционных фасадов; здесь показан как подъём вверх.', target: 'front', fields: ['sides', 'angle'], motion: 'part', angle: 90 });
 def('flapStay', { cat: 'lifts', name: 'Откидной кронштейн (секретер, бар)', desc: 'Фасад откидывается вниз и держится горизонтально.', target: 'front', fields: ['sides'], motion: 'part', angle: 90 });
 // Направляющие
-const slideFields = ['len', 'level', 'setback', 'damper'];
+const slideFields = ['smodel', 'len', 'level', 'setback', 'damper'];
 def('ballFull', { cat: 'slides', name: 'Шариковые полного выдвижения', desc: 'Три шины: внешняя на корпусе, средняя проходит половину пути, внутренняя едет с ящиком. Ящик выдвигается полностью.', target: 'slide', fields: slideFields, motion: 'part', ext: 1 });
-def('roller', { cat: 'slides', name: 'Роликовые (частичное выдвижение)', desc: 'Две шины, ящик выдвигается на 3/4 длины.', target: 'slide', fields: ['len', 'level', 'setback'], motion: 'part', ext: 0.75 });
+def('roller', { cat: 'slides', name: 'Роликовые (частичное выдвижение)', desc: 'Две шины, ящик выдвигается на 3/4 длины.', target: 'slide', fields: ['smodel', 'len', 'level', 'setback'], motion: 'part', ext: 0.75 });
 def('tandem', { cat: 'slides', name: 'Скрытого монтажа (Tandem, Movento)', desc: 'Направляющие под дном ящика, не видны. Полное выдвижение.', target: 'slide', fields: slideFields, motion: 'part', ext: 1, under: true });
-def('metabox', { cat: 'slides', name: 'Metabox (металлические борта)', desc: 'Металлические борта вместо боков ящика, выдвижение 3/4.', target: 'slide', fields: ['len', 'level', 'setback'], motion: 'part', ext: 0.75, boxSides: true });
+def('metabox', { cat: 'slides', name: 'Metabox (металлические борта)', desc: 'Металлические борта вместо боков ящика, выдвижение 3/4.', target: 'slide', fields: ['smodel', 'len', 'level', 'setback'], motion: 'part', ext: 0.75, boxSides: true });
 def('legrabox', { cat: 'slides', name: 'Legrabox / Tandembox (премиум)', desc: 'Тонкие металлические борта, полное выдвижение, доводчик.', target: 'slide', fields: slideFields, motion: 'part', ext: 1, boxSides: true });
 def('tipOnDrawer', { cat: 'slides', name: 'Push-to-open для ящика (Tip-On)', desc: 'Ящик без ручки: нажал — выехал. Ставится вместе с направляющими.', target: 'front', fields: [], motion: null, staticBehind: true });
+// Модели направляющих по производителям: оригиналы (Blum, Hettich) и аналоги, которые продаются в Ташкенте (DTC, Boyard, GTV, Samet).
+// ext — выдвижение (1 — полное, 0.75 — 3/4), kg — нагрузка, lens — монтажные длины, damp — soft (доводчик), push (push-to-open), none;
+// side — толщина боковины ящика (для скрытых и боксов), mount — как крепится и что сверлить. Данные типовые — сверяйте с каталогом продавца.
+const LENS = (a, b, s = 50) => Array.from({ length: Math.floor((b - a) / s) + 1 }, (_, k) => a + k * s);
+const BOXL = b => [270, ...LENS(300, b)];   // боксы: 270, 300, 350 … мм
+const UNDER_BLUM = 'Под дно ящика, дно утоплено на 13 мм от низа боковин; в задней стенке ящика 2 отверстия Ø6 под зацепы, спереди — защёлки-регуляторы. Корпус — саморезы 4×16 по системе 32 (37 мм от переднего края). Внутренняя глубина корпуса — длина + 3 мм.';
+const UNDER_CN = 'Под дно ящика, присадка как у Blum (дно утоплено на 13 мм, Ø6 в задней стенке, защёлки спереди) — но проверьте схему продавца: у части моделей отверстия в задней стенке смещены. Внутренняя глубина корпуса — длина + 10 мм.';
+const BALL = 'На боковину ящика и корпуса, зазор 13 мм с каждой стороны (ящик уже проёма на 26 мм). Шина 45 мм, саморезы 4×16: на корпусе 37 мм от края и далее по системе 32.';
+const ROLL = 'На низ боковины ящика (ролик сзади) и на корпус, зазор 12,5–13 мм с каждой стороны. Саморезы 4×16.';
+const BOX = 'Металлические борта вместо боковин ящика: из ЛДСП только дно 16 мм и задняя стенка (ширина = проём − 75…87 мм по схеме системы). Корпус — саморезы 4×16 по системе 32.';
+export const SLIDE_MODELS = [
+  // шариковые полного выдвижения
+  { id: 'ball-std', type: 'ballFull', brand: 'Без марки', name: 'Шариковые H45 (стандарт, Китай)', ext: 1, kg: 25, lens: LENS(250, 600), damp: 'none', mount: BALL },
+  { id: 'ball-dtc', type: 'ballFull', brand: 'DTC', name: 'DTC шариковые H45 с доводчиком', ext: 1, kg: 35, lens: LENS(250, 600), damp: 'soft', mount: BALL },
+  { id: 'ball-dtc-push', type: 'ballFull', brand: 'DTC', name: 'DTC шариковые H45 push-to-open', ext: 1, kg: 30, lens: LENS(250, 550), damp: 'push', mount: BALL },
+  { id: 'ball-boyard', type: 'ballFull', brand: 'Boyard', name: 'Boyard шариковые H45 (DB…)', ext: 1, kg: 35, lens: LENS(250, 600), damp: 'none', mount: BALL },
+  { id: 'ball-boyard-soft', type: 'ballFull', brand: 'Boyard', name: 'Boyard шариковые H45 с доводчиком', ext: 1, kg: 35, lens: LENS(250, 550), damp: 'soft', mount: BALL },
+  { id: 'ball-gtv', type: 'ballFull', brand: 'GTV', name: 'GTV шариковые H45', ext: 1, kg: 35, lens: LENS(250, 600), damp: 'none', mount: BALL },
+  { id: 'ball-gtv-soft', type: 'ballFull', brand: 'GTV', name: 'GTV шариковые H45 Soft-close', ext: 1, kg: 35, lens: LENS(250, 550), damp: 'soft', mount: BALL },
+  { id: 'ball-samet', type: 'ballFull', brand: 'Samet', name: 'Samet шариковые H45 с доводчиком', ext: 1, kg: 40, lens: LENS(250, 600), damp: 'soft', mount: BALL },
+  { id: 'ball-hettich', type: 'ballFull', brand: 'Hettich', name: 'Hettich KA (шариковые 45 мм)', ext: 1, kg: 30, lens: LENS(250, 650), damp: 'none', mount: BALL },
+  { id: 'ball-heavy', type: 'ballFull', brand: 'Без марки', name: 'Шариковые H53 усиленные (до 45 кг)', ext: 1, kg: 45, lens: LENS(300, 700), damp: 'none', mount: BALL.replace('45 мм', '53 мм') },
+  // роликовые
+  { id: 'roll-std', type: 'roller', brand: 'Без марки', name: 'Роликовые белые (стандарт, Китай)', ext: 0.75, kg: 20, lens: LENS(250, 550), damp: 'none', mount: ROLL },
+  { id: 'roll-boyard', type: 'roller', brand: 'Boyard', name: 'Boyard роликовые', ext: 0.75, kg: 25, lens: LENS(250, 550), damp: 'none', mount: ROLL },
+  { id: 'roll-gtv', type: 'roller', brand: 'GTV', name: 'GTV роликовые', ext: 0.75, kg: 25, lens: LENS(250, 550), damp: 'none', mount: ROLL },
+  { id: 'roll-samet', type: 'roller', brand: 'Samet', name: 'Samet роликовые', ext: 0.75, kg: 25, lens: LENS(250, 550), damp: 'none', mount: ROLL },
+  { id: 'roll-hettich', type: 'roller', brand: 'Hettich', name: 'Hettich FR 302 (роликовые)', ext: 0.75, kg: 25, lens: LENS(250, 550), damp: 'none', mount: ROLL },
+  // скрытого монтажа
+  { id: 'und-blum-tandem', type: 'tandem', brand: 'Blum', name: 'Blum Tandem 560H (полное, Blumotion)', ext: 1, kg: 30, lens: LENS(250, 600), damp: 'soft', side: 'до 16 мм', mount: UNDER_BLUM },
+  { id: 'und-blum-tandem-p', type: 'tandem', brand: 'Blum', name: 'Blum Tandem 550H (частичное)', ext: 0.75, kg: 30, lens: LENS(250, 600), damp: 'soft', side: 'до 16 мм', mount: UNDER_BLUM },
+  { id: 'und-blum-movento', type: 'tandem', brand: 'Blum', name: 'Blum Movento 760H (40 кг)', ext: 1, kg: 40, lens: LENS(250, 600), damp: 'soft', side: 'до 16 мм', mount: UNDER_BLUM },
+  { id: 'und-blum-movento-h', type: 'tandem', brand: 'Blum', name: 'Blum Movento 769 (60 кг)', ext: 1, kg: 60, lens: LENS(450, 750), damp: 'soft', side: 'до 19 мм', mount: UNDER_BLUM },
+  { id: 'und-hettich-quadro', type: 'tandem', brand: 'Hettich', name: 'Hettich Quadro 4D (полное, Silent System)', ext: 1, kg: 30, lens: LENS(250, 600), damp: 'soft', side: 'до 16 мм', mount: UNDER_BLUM },
+  { id: 'und-hettich-actro', type: 'tandem', brand: 'Hettich', name: 'Hettich Actro 5D (40–60 кг)', ext: 1, kg: 60, lens: LENS(300, 700), damp: 'soft', side: 'до 19 мм', mount: UNDER_BLUM },
+  { id: 'und-dtc', type: 'tandem', brand: 'DTC', name: 'DTC скрытые полного выдвижения с доводчиком', ext: 1, kg: 30, lens: LENS(250, 550), damp: 'soft', side: 'до 16 мм', mount: UNDER_CN },
+  { id: 'und-dtc-push', type: 'tandem', brand: 'DTC', name: 'DTC скрытые push-to-open', ext: 1, kg: 30, lens: LENS(250, 550), damp: 'push', side: 'до 16 мм', mount: UNDER_CN },
+  { id: 'und-dtc-p', type: 'tandem', brand: 'DTC', name: 'DTC скрытые частичного выдвижения', ext: 0.75, kg: 25, lens: LENS(250, 550), damp: 'soft', side: 'до 16 мм', mount: UNDER_CN },
+  { id: 'und-boyard', type: 'tandem', brand: 'Boyard', name: 'Boyard B-Slide (полное, доводчик)', ext: 1, kg: 30, lens: LENS(250, 550), damp: 'soft', side: 'до 16 мм', mount: UNDER_CN },
+  { id: 'und-boyard-push', type: 'tandem', brand: 'Boyard', name: 'Boyard B-Slide push-to-open', ext: 1, kg: 30, lens: LENS(250, 550), damp: 'push', side: 'до 16 мм', mount: UNDER_CN },
+  { id: 'und-gtv', type: 'tandem', brand: 'GTV', name: 'GTV Modern Slide (полное, доводчик)', ext: 1, kg: 30, lens: LENS(250, 550), damp: 'soft', side: 'до 16 мм', mount: UNDER_CN },
+  { id: 'und-gtv-p', type: 'tandem', brand: 'GTV', name: 'GTV скрытые частичного выдвижения', ext: 0.75, kg: 25, lens: LENS(250, 550), damp: 'soft', side: 'до 16 мм', mount: UNDER_CN },
+  { id: 'und-samet-smart', type: 'tandem', brand: 'Samet', name: 'Samet Smart Slide (полное, доводчик)', ext: 1, kg: 30, lens: LENS(250, 600), damp: 'soft', side: 'до 16 мм', mount: UNDER_CN },
+  { id: 'und-samet-slidea', type: 'tandem', brand: 'Samet', name: 'Samet Slidea (частичное, доводчик)', ext: 0.75, kg: 25, lens: LENS(250, 550), damp: 'soft', side: 'до 16 мм', mount: UNDER_CN },
+  // металлические борта 3/4 (метабокс)
+  { id: 'mb-blum', type: 'metabox', brand: 'Blum', name: 'Blum Metabox 320', ext: 0.75, kg: 25, lens: BOXL(550), damp: 'none', side: 'борт H 86/118/150 мм', mount: BOX },
+  { id: 'mb-boyard', type: 'metabox', brand: 'Boyard', name: 'Boyard Metabox', ext: 0.75, kg: 25, lens: LENS(250, 550), damp: 'none', side: 'борт H 86/118/150 мм', mount: BOX },
+  { id: 'mb-gtv', type: 'metabox', brand: 'GTV', name: 'GTV Metal Box', ext: 0.75, kg: 25, lens: LENS(250, 550), damp: 'none', side: 'борт H 86/118/150 мм', mount: BOX },
+  { id: 'mb-dtc', type: 'metabox', brand: 'DTC', name: 'DTC Metabox с доводчиком', ext: 0.75, kg: 25, lens: LENS(250, 550), damp: 'soft', side: 'борт H 86/118/150 мм', mount: BOX },
+  { id: 'mb-samet', type: 'metabox', brand: 'Samet', name: 'Samet Metabox', ext: 0.75, kg: 25, lens: LENS(250, 550), damp: 'none', side: 'борт H 86/118/150 мм', mount: BOX },
+  // премиум-боксы полного выдвижения
+  { id: 'box-blum-legra', type: 'legrabox', brand: 'Blum', name: 'Blum Legrabox', ext: 1, kg: 40, lens: BOXL(650), damp: 'soft', side: 'борт 12,8 мм, H 90/128/177/241 мм', mount: BOX },
+  { id: 'box-blum-tandembox', type: 'legrabox', brand: 'Blum', name: 'Blum Tandembox antaro', ext: 1, kg: 30, lens: BOXL(650), damp: 'soft', side: 'борт 16 мм, H 83/101/128/203 мм', mount: BOX },
+  { id: 'box-blum-merivobox', type: 'legrabox', brand: 'Blum', name: 'Blum Merivobox', ext: 1, kg: 40, lens: BOXL(600), damp: 'soft', side: 'борт 13 мм, H 91/144/186 мм', mount: BOX },
+  { id: 'box-hettich-atira', type: 'legrabox', brand: 'Hettich', name: 'Hettich InnoTech Atira', ext: 1, kg: 30, lens: BOXL(650), damp: 'soft', side: 'борт 16 мм, H 70/144/176 мм', mount: BOX },
+  { id: 'box-hettich-avantech', type: 'legrabox', brand: 'Hettich', name: 'Hettich AvanTech YOU', ext: 1, kg: 40, lens: BOXL(650), damp: 'soft', side: 'борт 13 мм, H 77/101/139/187 мм', mount: BOX },
+  { id: 'box-hettich-arcitech', type: 'legrabox', brand: 'Hettich', name: 'Hettich ArciTech', ext: 1, kg: 40, lens: BOXL(650), damp: 'soft', side: 'борт 16 мм, H 94/126/218 мм', mount: BOX },
+  { id: 'box-dtc-slim', type: 'legrabox', brand: 'DTC', name: 'DTC Slim Box (аналог Legrabox)', ext: 1, kg: 35, lens: BOXL(550), damp: 'soft', side: 'борт 13 мм, H 86/118/150/199 мм', mount: BOX },
+  { id: 'box-dtc', type: 'legrabox', brand: 'DTC', name: 'DTC бокс (аналог Tandembox)', ext: 1, kg: 35, lens: BOXL(550), damp: 'soft', side: 'борт 16 мм, H 84/116/167/199 мм', mount: BOX },
+  { id: 'box-dtc-push', type: 'legrabox', brand: 'DTC', name: 'DTC бокс push-to-open', ext: 1, kg: 30, lens: BOXL(550), damp: 'push', side: 'борт 16 мм', mount: BOX },
+  { id: 'box-boyard', type: 'legrabox', brand: 'Boyard', name: 'Boyard бокс (аналог Tandembox)', ext: 1, kg: 30, lens: BOXL(550), damp: 'soft', side: 'борт 16 мм, H 84/116/167 мм', mount: BOX },
+  { id: 'box-boyard-slim', type: 'legrabox', brand: 'Boyard', name: 'Boyard Slim бокс (аналог Legrabox)', ext: 1, kg: 30, lens: BOXL(550), damp: 'soft', side: 'борт 13 мм, H 90/122/186 мм', mount: BOX },
+  { id: 'box-gtv-axis', type: 'legrabox', brand: 'GTV', name: 'GTV Axis Pro (аналог Tandembox)', ext: 1, kg: 35, lens: BOXL(550), damp: 'soft', side: 'борт 16 мм, H 86/167/199 мм', mount: BOX },
+  { id: 'box-gtv-modern', type: 'legrabox', brand: 'GTV', name: 'GTV Modern Box (тонкий борт)', ext: 1, kg: 35, lens: BOXL(550), damp: 'soft', side: 'борт 13 мм, H 90/135/180 мм', mount: BOX },
+  { id: 'box-samet', type: 'legrabox', brand: 'Samet', name: 'Samet бокс полного выдвижения', ext: 1, kg: 35, lens: BOXL(550), damp: 'soft', side: 'борт 16 мм, H 86/118/150 мм', mount: BOX },
+];
+export const slideModels = type => SLIDE_MODELS.filter(m => m.type === type);
+export const slideModel = hw => SLIDE_MODELS.find(m => m.id === hw.smodel && m.type === hw.type) || null;
+const slideExt = hw => (slideModel(hw) || T[hw.type]).ext;
+const DAMP = { soft: 'доводчик', push: 'push-to-open (без ручки)', none: 'без доводчика' };
+// Короткая справка по модели — для окна настроек
+export function slideModelInfo(type, id) {
+  const m = SLIDE_MODELS.find(q => q.id === id && q.type === type);
+  if (!m) return '';
+  return `${m.brand} · ${m.ext === 1 ? 'полное выдвижение' : 'выдвижение 3/4'} · до ${m.kg} кг · ${DAMP[m.damp]} · длины ${m.lens[0]}–${m.lens[m.lens.length - 1]} мм через ${m.lens[m.lens.length - 1] - m.lens[m.lens.length - 2]}${m.side ? ' · ' + m.side : ''}. ${m.mount}`;
+}
 // Купе
 def('slidingDoor', { cat: 'sliding', name: 'Система купе (верхние и нижние ролики)', desc: 'Дверь едет вдоль шкафа по направляющим. Выберите, в какую сторону она уезжает.', target: 'front', fields: ['slideDir', 'travel'], motion: 'part' });
 def('slidingTop', { cat: 'sliding', name: 'Подвесная система (верхние ролики)', desc: 'Дверь висит на верхней направляющей, нижний рельс не нужен.', target: 'front', fields: ['slideDir', 'travel'], motion: 'part' });
@@ -137,7 +214,7 @@ export const HW_TYPES = T;
 
 export function newHardware(type, target, id) {
   const t = T[type], hw = { id, type, target };
-  for (const k of t.fields) hw[k] = F[k].def;
+  for (const k of t.fields) hw[k] = F[k].defFor ? F[k].defFor(type) : F[k].def;
   if (t.fields.includes('angle')) hw.angle = t.angle;
   if (t.motion === 'part' && type.startsWith('aventos')) hw.angle = t.angle;
   return hw;
@@ -235,9 +312,10 @@ function slideHoles(len, kind) {
 }
 function slideLen(hw, it, items) {
   if (+hw.len > 0) return +hw.len;
-  if (slideMount(it) !== 'front') return Math.min(700, Math.max(250, Math.floor((it.d - (+hw.setback || 0)) / 50) * 50));
+  const m = slideModel(hw), fit = v => m ? [...m.lens].reverse().find(l => l <= v) || m.lens[0] : v;   // ближайшая длина из каталога, не длиннее
+  if (slideMount(it) !== 'front') return fit(Math.min(700, Math.max(250, Math.floor((it.d - (+hw.setback || 0)) / 50) * 50)));
   const b = linkedBox(it, items);
-  return b ? Math.max(250, Math.round((b.z1 - b.z0) / 50) * 50) : 450;
+  return fit(b ? Math.max(250, Math.round((b.z1 - b.z0) / 50) * 50) : 450);
 }
 
 // ---------------------------------------------------------------- движение
@@ -250,7 +328,7 @@ export function steps(hw, it, items) {
     case 'swingR': return [{ rot: 'y', p: [it.x + it.w, 0, back], a: A }];
     case 'swingT': return [{ rot: 'x', p: [0, top, back], a: -A }];
     case 'swingB': return [{ rot: 'x', p: [0, it.y, back], a: A }];
-    case 'slideZ': return [{ move: [0, 0, slideLen(hw, it, items) * t.ext] }];
+    case 'slideZ': return [{ move: [0, 0, slideLen(hw, it, items) * slideExt(hw)] }];
     case 'slideX': {
       const tr = +hw.travel > 0 ? +hw.travel : it.w - 40;
       return [{ move: [hw.slideDir === 'R' ? tr : -tr, 0, 0] }];
@@ -631,7 +709,7 @@ function visuals0(hw, it, items, siblings) {
     const H = t.boxSides ? Math.min(it.h, 90) : 45, yc = it.y + (+hw.level > 0 ? +hw.level : it.h / 2), y0 = yc - H / 2;
     const face = out > 0 ? it.x + it.w : it.x, at = (a, w) => (out > 0 ? face + a : face - a - w);
     add(box(at(8.5, 4.5), y0, z0, 4.5, H, len, MAT.metal));                                            // внешняя — на корпусе
-    if (t.ext === 1) add(box(at(4.5, 4), y0 + 3, z0, 4, H - 6, len, MAT.steel), 'self', { factor: 0.5 });
+    if (slideExt(hw) === 1) add(box(at(4.5, 4), y0 + 3, z0, 4, H - 6, len, MAT.steel), 'self', { factor: 0.5 });
     add(box(at(0, 4.5), y0 + 6, z0, 4.5, H - 12, len, MAT.chrome), 'attach');                        // внутренняя — с ящиком
   } else if (t.cat === 'slides' && slideMount(it) === 'bottom') {
     // скрытые (или любые) под дном: пара шин у боковых краёв дна
@@ -651,7 +729,7 @@ function visuals0(hw, it, items, siblings) {
     } else {
       for (const [xo, xi] of [[b.x0 - 13, b.x0 - 7], [b.x1 + 6.5, b.x1 + 0.5]]) {
         add(box(xo, b.y0 + 20, z0, 6.5, 40, len, MAT.metal));                              // внешняя шина — на корпусе
-        if (t.ext === 1) add(box(xo + (xo < b.x0 ? 2 : -2), b.y0 + 24, z0, 6.5, 32, len, MAT.steel), 'self', { factor: 0.5 });  // средняя — половина хода
+        if (slideExt(hw) === 1) add(box(xo + (xo < b.x0 ? 2 : -2), b.y0 + 24, z0, 6.5, 32, len, MAT.steel), 'self', { factor: 0.5 });  // средняя — половина хода
         add(box(xi, b.y0 + 27, z0, 6.5, 26, len, MAT.chrome), 'attach');                   // внутренняя — с ящиком
       }
       if (t.boxSides) for (const x of [b.x0, b.x1 - 14]) add(box(x, b.y0, z0 + 10, 14, Math.min(120, b.y1 - b.y0), len - 20, MAT.grey), 'attach');
@@ -787,9 +865,10 @@ export function describeHw(hw, it) {
   const t = T[hw.type], parts = [];
   if (t.cat === 'hinges') parts.push(F.side.options.find(o => o[0] === hw.side)[1], `${hardwareCount(hw, it)} шт.`, hw.angle ? hw.angle + '°' : '');
   if (hw.type === 'gasLift') parts.push(hw.dir === 'down' ? 'вниз' : 'вверх', hw.force + ' Н', hw.sides === 'LR' ? '2 шт.' : '1 шт.');
-  if (t.cat === 'slides' && t.motion) parts.push(+hw.len > 0 ? hw.len + ' мм' : 'по ящику', t.ext === 1 ? 'полное' : '3/4');
+  if (t.cat === 'slides' && t.motion) parts.push(+hw.len > 0 ? hw.len + ' мм' : 'по ящику', slideExt(hw) === 1 ? 'полное' : '3/4');
   if (t.cat === 'sliding' && hw.slideDir) parts.push(hw.slideDir === 'L' ? 'влево' : 'вправо');
   if (hw.type === 'handleBar' || hw.type === 'handleEdge') parts.push(hw.centers + ' мм');
   if (t.cat === 'legs') parts.push(`${hw.legCount || 4} шт.`, hw.type === 'castor' ? 'Ø' + hw.size : 'h ' + hw.height);
-  return t.name + (parts.filter(Boolean).length ? ' — ' + parts.filter(Boolean).join(', ') : '');
+  const m = t.cat === 'slides' && slideModel(hw), name = m ? `${t.name}: ${m.name}` : t.name;
+  return name + (parts.filter(Boolean).length ? ' — ' + parts.filter(Boolean).join(', ') : '');
 }
