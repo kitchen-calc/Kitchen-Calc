@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildOpenings, pickWall, finishMat } from '/static/js/room-open.js?v=12';
-import { MILL_PITCH, ledStrips } from '/static/js/shkaf-pro-core.js?v=62';
-import { runInfo, bottomSegs, geom, doorList, shelfSpans, itemSpans, idoorSpan, SPLITTABLE, colSplits, colFoot, itemFoot, objFoot, objEdges, objPoly, PALETTE, LACO, roomPoly, wfoot, MIRROR_KINDS, bedDims, BED_COLORS, SLIDE_PLANK, slideK, BED_RIB, BED_SOFT } from '/static/js/shkaf-pro-core.js?v=62';
+import { MILL_PITCH, ledStrips } from '/static/js/shkaf-pro-core.js?v=63';
+import { runInfo, bottomSegs, geom, doorList, shelfSpans, itemSpans, idoorSpan, SPLITTABLE, colSplits, colFoot, itemFoot, objFoot, objEdges, objPoly, PALETTE, LACO, roomPoly, wfoot, MIRROR_KINDS, bedDims, BED_COLORS, SLIDE_PLANK, slideK, BED_RIB, BED_SOFT } from '/static/js/shkaf-pro-core.js?v=63';
 
 const DEG = Math.PI / 180, ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 
@@ -351,7 +351,18 @@ export function createPro3D(container, hooks = {}, opts = {}) {
       wg.add(bg);
       const fabric = (BED_COLORS[b.mcol] || BED_COLORS[0])[1], B = (w, h, d2, mat, x, y, z, meta) => box(w, h, d2, mat, x, y, z, meta || base, bg);
       const mMat = stdMat(fabric, { roughness: .95 }), pill = stdMat('#f4f1ec', { roughness: .95 }), duv = stdMat(new THREE.Color(fabric).lerp(new THREE.Color('#ffffff'), .55).getStyle(), { roughness: .97 }), wood = stdMat('#c9a273', { roughness: .6 });
-      if (b.lg > 0) [[0, 0], [W - 5, 0], [0, L - 5], [W - 5, L - 5]].forEach(([lx, lz]) => B(5, b.lg, 5, M.plinth, lx, 0, lz));
+      if (b.lg > 0 && b.lgk === 'corner') {   // угловые металлические ножки (2 трапециевидные пластины в углу) + скрытый опорный короб
+        const lm = b.lgc === 'black' ? stdMat('#17181a', { metalness: .6, roughness: .35, side: THREE.DoubleSide }) : stdMat('#e8bd52', { metalness: .85, roughness: .26, envMapIntensity: 1.8, emissive: '#3a2a05', side: THREE.DoubleSide });
+        const th = .3, wt = Math.min(12, W / 6), wb = 2.6, hL = b.lg;
+        const plate = sg => { const sh = new THREE.Shape(); sh.moveTo(0, hL); sh.lineTo(sg * wt, hL); sh.quadraticCurveTo(sg * wb * 1.2, hL * .55, sg * wb, 0); sh.lineTo(0, 0); sh.lineTo(0, hL); return new THREE.ExtrudeGeometry(sh, { depth: th, bevelEnabled: false, curveSegments: 10 }); };
+        const add = m => { m.castShadow = m.receiveShadow = true; m.userData.sel = base; picks.push(m); bg.add(m); };
+        [[0, 0, 1, 1], [W, 0, -1, 1], [0, L, 1, -1], [W, L, -1, -1]].forEach(([cx, cz, sx, sz]) => {
+          const a = new THREE.Mesh(plate(sx), lm); a.position.set(cx, 0, sz > 0 ? cz : cz - th); add(a);
+          const c = new THREE.Mesh(plate(sz), lm); c.rotation.y = -Math.PI / 2; c.position.set(sx > 0 ? cx + th : cx, 0, cz); add(c);
+        });
+        const bxL = Math.max(60, L - 60), bxW = b.mw >= 170 ? 30 : 25;
+        B(bxW, b.lg + Math.max(0, b.sh - 3.2 - (b.ddrop || 0) - 12 - t), bxL, M.plinth, (W - bxW) / 2, 0, (L - bxL) / 2);   // короб до низа поперечины
+      } else if (b.lg > 0) [[0, 0], [W - 5, 0], [0, L - 5], [W - 5, L - 5]].forEach(([lx, lz]) => B(5, b.lg, 5, M.plinth, lx, 0, lz));
       B(t, b.sh, L - 2 * t, bB, 0, b.lg, t); B(t, b.sh, L - 2 * t, bB, W - t, b.lg, t);
       B(W, b.hh - b.lg, t, bB, 0, b.lg, 0); B(W, b.fh - b.lg, t, bB, 0, b.lg, L - t);
       if (b.softbase) {   // мягкое изножье (и боковины, если softside): скруглённые вертикальные полосы, поролон 40 + ткань
