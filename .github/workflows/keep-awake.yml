@@ -1,6 +1,6 @@
 # Будит сайт на Render, чтобы бесплатный сервер не засыпал (он засыпает после ~15 минут без заходов).
 # Расписанию GitHub верить нельзя: при «каждые 10 минут» он на деле запускал раз в 5–9 часов.
-# Поэтому один запуск пингует сайт каждые 4 минуты почти 6 часов (предел задания GitHub),
+# Поэтому один запуск пингует сайт каждые 10 минут почти 6 часов (предел задания GitHub),
 # а в конце сам запускает следующий (workflow_dispatch) — получается непрерывная цепочка.
 # Расписание оставлено как страховка: если цепочка оборвётся, ближайший плановый запуск её восстановит.
 # Новый запуск сменяет предыдущий (concurrency), поэтому два одновременно не работают.
@@ -23,10 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     steps:
-      - name: Ping /health every 4 minutes (~5 h 40 min)
+      - name: Ping /health every 10 minutes (~5 h 40 min)
         run: |
           fails=0
-          for round in $(seq 1 85); do
+          for round in $(seq 1 35); do
             ok=0
             for i in 1 2 3; do
               if curl -fsS --max-time 90 https://kitchen-calc.onrender.com/health; then
@@ -35,7 +35,7 @@ jobs:
               echo "попытка $i не удалась, повтор через 20 с"; sleep 20
             done
             [ "$ok" = 1 ] || fails=$((fails + 1))
-            [ "$round" = 85 ] || sleep 240
+            [ "$round" = 35 ] || sleep 600
           done
           echo "неудачных раундов: $fails"
       - name: Start next run (continue the chain)
